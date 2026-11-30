@@ -1,0 +1,25 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: sudo apt-get install -y cmake ninja-build build-essential
+      - run: pip install -e ".[dev]" pytest-asyncio fastapi "uvicorn[standard]" websockets confluent-kafka prometheus-client
+      - run: pip install nanobind scikit-build-core
+      - name: Build native extension
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DPython_EXECUTABLE=$(which python)
+          cmake --build build
+          cp build/_core*.so src/lab/
+      - run: playwright install --with-deps chromium
+      - run: ruff check src tests
+      - run: mypy src/lab
+      - run: pytest
+      - run: LAB_NATIVE=0 pytest
+      - run: lab native-info
+      - run: pip install pip-audit && pip-audit || true

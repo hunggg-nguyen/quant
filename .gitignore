@@ -1,0 +1,31 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/
+*.duckdb
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+node_modules/
+deploy/.grafana_admin
+deploy/.pg_password
+build/
+.bak/
+src/lab/_core*.so
+
+# CMake / scikit-build output if a build ever runs in the repo root
+/CMakeCache.txt
+/CMakeFiles/
+/CMakeInit.txt
+/.cmake/
+/build.ninja
+/.ninja_deps
+/.ninja_log
+/cmake_install.cmake
+/*.a
+/_core*.so
+/.skbuild-info.json
+# tool caches
+.hypothesis/

@@ -1,0 +1,5 @@
+risk: {confidence: 0.99, horizon_days: 1, window: 500, mc_paths: 100000, seed: 42, bootstrap_reps: 500}
+limits: {var_pct_nav: 0.03, leverage: 2.0, single_name: 0.25}
+live: {interval: 0.25, heartbeat_s: 2.0, stale_after_s: 10.0, budget_ms: 200.0, model_refresh_s: 3600}
+slow: {enabled: true, interval: 10.0, workers: 2, paths: 50000, timeout: 60}
+data: {db: data/lab.duckdb, history_days: 900, overlap_days: 5}

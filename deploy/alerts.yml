@@ -1,0 +1,21 @@
+groups:
+  - name: risklab
+    rules:
+      - alert: PipelineLatencyP99High
+        expr: histogram_quantile(0.99, rate(lab_tick_to_snapshot_ms_bucket[1m])) > 1500
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "tick->snapshot p99 above 1.5 s SLO"}
+      - alert: NoSnapshots
+        expr: rate(lab_snapshots_total[1m]) == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "gateway is receiving no risk snapshots"}
+      - alert: TaskRestarts
+        expr: increase(lab_task_restarts[5m]) > 0
+        labels: {severity: warning}
+        annotations: {summary: "a supervised task crashed and restarted"}
+      - alert: DeadLetterSpike
+        expr: increase(lab_ticks{status=~"bad|band"}[5m]) > 50
+        labels: {severity: warning}
+        annotations: {summary: "many ticks quarantined (bad value / price band)"}

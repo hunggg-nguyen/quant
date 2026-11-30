@@ -1,0 +1,11 @@
+# Equity + options + a bond ETF. Option keys: UNDERLYING|YYYY-MM-DD|C/P|STRIKE (100 shares per contract).
+# Strikes below assume SPY near 690; adjust strikes/expiry to the current price and a future date.
+# Use with:  lab serve configs/portfolios/options.yaml --source sim
+name: options-demo
+base: USD
+cash: {USD: 20000}
+positions:
+  - {symbol: SPY, qty: 100}
+  - {symbol: TLT, qty: 100}
+  - {symbol: "SPY|2027-06-18|P|640", qty: 1}      # protective put (~8% OTM)
+  - {symbol: "SPY|2027-06-18|C|780", qty: -1}     # covered call (~13% OTM)

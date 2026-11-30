@@ -1,0 +1,9 @@
+name: demo
+base: USD
+cash: {USD: 5000}
+positions:
+  - {symbol: SPY, qty: 100}
+  - {symbol: AAPL, qty: 50}
+  - {symbol: TLT, qty: 80}
+  - {symbol: BTC-USD, qty: 0.25}
+  - {symbol: QQQ, qty: -20}

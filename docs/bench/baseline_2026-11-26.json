@@ -1,0 +1,16 @@
+{
+  "date": "2026-11-26",
+  "platform": "Linux 7.0.0-44-generic x86_64",
+  "python": "3.14.4",
+  "numpy": "2.5.5",
+  "scipy": "latest",
+  "results": {
+    "normalizer_ticks_per_s": 142371,
+    "bar_aggregator_ticks_per_s": 130125,
+    "fast_compute_50assets_ms": 2.09,
+    "batched_hist_var_500x50_ms": 20.8,
+    "slow_path_MC_FHS_EVT_ms": 3067,
+    "implied_vol_1000_contracts_ms": 13841,
+    "american_crr_50_options_ms": 904
+  }
+}

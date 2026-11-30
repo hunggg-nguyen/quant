@@ -1,0 +1,40 @@
+[project]
+name = "lab"
+version = "0.1.0"
+description = "Market data + real-time portfolio risk engine (educational, not investment advice)"
+requires-python = ">=3.12"
+dependencies = [
+  "numpy", "pandas", "scipy", "scikit-learn", "duckdb", "pyarrow",
+  "pydantic", "pydantic-settings", "pandera", "structlog", "typer", "rich",
+  "httpx", "tenacity", "pyyaml", "yfinance", "arch", "exchange-calendars",
+  "fastapi", "uvicorn[standard]", "websockets", "confluent-kafka", "prometheus-client",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-cov", "hypothesis", "ruff", "mypy", "pytest-asyncio", "playwright"]
+
+[project.scripts]
+lab = "lab.cli:app"
+
+[build-system]
+requires = ["scikit-build-core>=0.10", "nanobind>=2.0"]
+build-backend = "scikit_build_core.build"
+
+[tool.scikit-build]
+wheel.packages = ["src/lab"]
+cmake.build-type = "Release"
+build-dir = "build/{wheel_tag}"
+editable.mode = "inplace"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.mypy]
+strict = true
+ignore_missing_imports = true

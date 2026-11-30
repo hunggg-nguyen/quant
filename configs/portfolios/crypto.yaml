@@ -1,0 +1,7 @@
+name: crypto-live
+base: USD
+cash: {USD: 1000}
+positions:
+  - {symbol: BTC-USD, qty: 0.5}
+  - {symbol: ETH-USD, qty: 5}
+  - {symbol: SPY, qty: 20}
