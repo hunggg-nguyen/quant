@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from scipy.stats import norm
 
-from lab.errors import NavNonPositive
+from lab.errors import InsufficientHistory, NavNonPositive
 from lab.risk.var import VarSpec, component_var, var
 from lab.stats.returns import cov, returns
 
@@ -72,3 +72,25 @@ def test_cov_psd_and_returns_guard():
     assert np.linalg.eigvalsh(cov(r, "ewma")).min() >= -1e-12
     with pytest.raises(ValueError):
         returns(pd.DataFrame({"x": [1.0, -1.0, 2.0]}), "log")
+
+
+def test_component_var_zero_vol_returns_zeros():
+    """Zero-variance portfolio (flat prices) must not raise ZeroDivisionError."""
+    r = pd.DataFrame({"A": np.zeros(100)})          # all returns are 0 → zero variance
+    cv = component_var(pd.Series({"A": 1000.0}), r)
+    assert cv.shape == (1, 3)
+    assert (cv == 0.0).all().all()
+
+
+def test_var_missing_symbol_raises_insufficient_history():
+    """Symbol in positions_mv absent from rets.columns → InsufficientHistory, not KeyError."""
+    r = pd.DataFrame({"A": np.random.default_rng(0).normal(0, 0.01, 200)})
+    with pytest.raises(InsufficientHistory, match="no return history for"):
+        var(pd.Series({"A": 500.0, "NEW": 500.0}), r, VarSpec())
+
+
+def test_component_var_missing_symbol_raises_insufficient_history():
+    """Symbol in positions_mv absent from rets.columns → InsufficientHistory, not KeyError."""
+    r = pd.DataFrame({"A": np.random.default_rng(0).normal(0, 0.01, 200)})
+    with pytest.raises(InsufficientHistory, match="no return history for"):
+        component_var(pd.Series({"A": 500.0, "NEW": 500.0}), r)

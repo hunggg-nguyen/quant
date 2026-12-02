@@ -67,6 +67,9 @@ def var(positions_mv: pd.Series, rets: pd.DataFrame, spec: VarSpec,
     gamma_usd (optional): dollar gamma per asset, so P&L gets a second-order term 0.5 * gamma_usd * r^2
     (options, delta-gamma). Applied to the historical and Monte Carlo methods; parametric stays linear."""
     spec.validate()
+    missing = positions_mv.index.difference(rets.columns)
+    if len(missing):
+        raise InsufficientHistory(f"no return history for: {list(missing)}")
     rets = rets[positions_mv.index].dropna().iloc[-spec.window:]
     if len(rets) < 30:
         raise InsufficientHistory(f"{len(rets)} observations; need >= 30")
@@ -137,12 +140,17 @@ def var(positions_mv: pd.Series, rets: pd.DataFrame, spec: VarSpec,
 def component_var(positions_mv: pd.Series, rets: pd.DataFrame, conf: float = 0.99,
                   cash: float = 0.0) -> pd.DataFrame:
     """Parametric Euler allocation. Components sum to total parametric VaR (zero-mean)."""
+    missing = positions_mv.index.difference(rets.columns)
+    if len(missing):
+        raise InsufficientHistory(f"no return history for: {list(missing)}")
     rets = rets[positions_mv.index].dropna()
     w, nav = _weights(pd.concat([positions_mv, pd.Series({"__cash__": cash})]))
     w = w.drop("__cash__")
     s = cov(rets, "lw").to_numpy()
     wv = w.to_numpy()
     sp = float(np.sqrt(wv @ s @ wv))
+    if sp == 0.0:
+        return pd.DataFrame({"marginal": 0.0, "component_var": 0.0, "pct": 0.0}, index=w.index)
     z = norm.ppf(conf)
     marginal = z * (s @ wv) / sp
     comp = wv * marginal * nav

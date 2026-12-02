@@ -146,3 +146,26 @@ def test_factor_regression_recovers_loadings():
     assert (out["se"].dropna() > 0).all()
     with pytest.raises(InsufficientHistory):
         factor_regression(p.iloc[:20], f)
+
+
+def test_corwin_schultz_single_row_returns_nan():
+    """Single-row input cannot form a pair; must return nan, not crash."""
+    import math
+    s = pd.Series([100.0])
+    assert math.isnan(corwin_schultz_spread(s, s))
+
+
+def test_factor_regression_collinear_factors_no_crash():
+    """Duplicate factor column (rank-deficient X) must not raise LinAlgError."""
+    from lab.risk.extra import factor_regression
+    rng = np.random.default_rng(2)
+    n = 300
+    idx = pd.date_range("2021-01-01", periods=n)
+    mkt = rng.normal(0, 0.01, n)
+    # SMB is an exact copy of Mkt-RF → perfectly collinear
+    f = pd.DataFrame({"Mkt-RF": mkt, "SMB": mkt, "RF": 0.0001}, index=idx)
+    p = pd.Series(0.0001 + 1.0 * mkt + rng.normal(0, 0.002, n), index=idx)
+    out = factor_regression(p, f)   # must not raise
+    assert "alpha" in out.index
+    assert np.isfinite(out.loc["alpha", "coef"])
+    assert np.isfinite(out.loc["R2", "coef"])

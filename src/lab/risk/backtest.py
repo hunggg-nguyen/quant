@@ -236,15 +236,17 @@ def backtest_multi(
             from lab.risk.extra import fhs_var
             res = fhs_var(mv, rets.reindex(r.index).dropna(), confidence, cash=0.0)
             results["fhs"] = _full_sample_result(r, res.var_pct_nav, "fhs", confidence)
-        except Exception:  # noqa: BLE001, S110
-            pass  # sparse data or arch failure — skip silently
+        except Exception as _exc:  # noqa: BLE001
+            import logging as _log
+            _log.getLogger(__name__).debug("backtest: fhs skipped — %s", _exc)
 
     if "evt" in methods:
         try:
             from lab.risk.extra import evt_var_es
             var_evt, _, _xi, _beta = evt_var_es(a, confidence)
             results["evt"] = _full_sample_result(r, var_evt, "evt", confidence)
-        except Exception:  # noqa: BLE001, S110
-            pass
+        except Exception as _exc:  # noqa: BLE001
+            import logging as _log
+            _log.getLogger(__name__).debug("backtest: evt skipped — %s", _exc)
 
     return results

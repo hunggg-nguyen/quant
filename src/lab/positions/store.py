@@ -130,7 +130,7 @@ class BaseStore(ABC):
             iv.update(st.iv)
             for k, v in st.qty.items():
                 qty[k] = qty.get(k, 0.0) + v
-        return PositionState(name, version, {k: v for k, v in qty.items() if v != 0}, cash, iv, {})
+        return PositionState(name, version, {k: v for k, v in qty.items() if abs(v) >= 1e-12}, cash, iv, {})
 
     # ---- writes ----
     @staticmethod

@@ -8,6 +8,8 @@ dependencies = [
   "pydantic", "pydantic-settings", "pandera", "structlog", "typer", "rich",
   "httpx", "tenacity", "pyyaml", "yfinance", "arch", "exchange-calendars",
   "fastapi", "uvicorn[standard]", "websockets", "confluent-kafka", "prometheus-client",
+  "opentelemetry-api", "opentelemetry-sdk", "opentelemetry-exporter-otlp-proto-grpc",
+  "psycopg[binary]", "redis",
 ]
 
 [project.optional-dependencies]
@@ -17,7 +19,7 @@ dev = ["pytest", "pytest-cov", "hypothesis", "ruff", "mypy", "pytest-asyncio", "
 lab = "lab.cli:app"
 
 [build-system]
-requires = ["scikit-build-core>=0.10", "nanobind>=2.0"]
+requires = ["scikit-build-core>=1.0", "nanobind>=3.0"]
 build-backend = "scikit_build_core.build"
 
 [tool.scikit-build]
@@ -28,7 +30,7 @@ editable.mode = "inplace"
 
 [tool.ruff]
 line-length = 100
-target-version = "py312"
+target-version = "py314"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

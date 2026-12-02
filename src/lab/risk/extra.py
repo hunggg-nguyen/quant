@@ -110,6 +110,8 @@ def liquidity_report(qty: pd.Series, adv_shares: pd.Series, last: pd.Series,
 
 def corwin_schultz_spread(high: pd.Series, low: pd.Series) -> float:
     """Average bid-ask spread (fraction of price) from daily high/low (Corwin-Schultz 2012)."""
+    if len(high) < 2:
+        return float("nan")
     h, lo = np.log(high.to_numpy()), np.log(low.to_numpy())
     beta = (h[:-1] - lo[:-1]) ** 2 + (h[1:] - lo[1:]) ** 2
     gamma = (np.maximum(h[:-1], h[1:]) - np.minimum(lo[:-1], lo[1:])) ** 2
@@ -163,15 +165,15 @@ def factor_regression(port_rets: pd.Series, factors: pd.DataFrame, rf_col: str =
     fcols = [c for c in factors.columns if c != rf_col]
     y = (d["p"] - d[rf_col]).to_numpy() if rf_col in d else d["p"].to_numpy()
     X = np.column_stack([np.ones(len(d)), d[fcols].to_numpy()])
-    XtX_inv = np.linalg.inv(X.T @ X)
-    b = XtX_inv @ X.T @ y
+    b, _, _, _ = np.linalg.lstsq(X, y, rcond=None)        # stable for rank-deficient X
     e = y - X @ b
     S = (X * e[:, None]).T @ (X * e[:, None])
     for k in range(1, lags + 1):
         w = 1 - k / (lags + 1)
         G = (X[k:] * e[k:, None]).T @ (X[:-k] * e[:-k, None])
         S += w * (G + G.T)
-    cov_b = XtX_inv @ S @ XtX_inv
+    XtX_pinv = np.linalg.pinv(X.T @ X)                    # pinv for HAC sandwich only
+    cov_b = XtX_pinv @ S @ XtX_pinv
     se = np.sqrt(np.diag(cov_b))
     r2 = 1 - (e @ e) / (((y - y.mean()) ** 2).sum())
     out = pd.DataFrame({"coef": b, "se": se, "t": b / se}, index=["alpha", *fcols])

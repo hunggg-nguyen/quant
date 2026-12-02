@@ -537,9 +537,11 @@ def create_app(deps: GatewayDeps) -> FastAPI:
                 if deps.market not in deps.rets.columns:
                     return _err("NO_MARKET", f"{deps.market} not in universe; cannot beta-map", 422)
                 m = deps.rets[deps.market]
+                mvar = m.var()
                 for s_ in symbols():
                     if s_ not in shocks:
-                        shocks[s_] = float(deps.rets[s_].cov(m) / m.var()) * market_shock
+                        shocks[s_] = (float(deps.rets[s_].cov(m) / mvar) * market_shock
+                                      if mvar > 0 else 0.0)
             parts = ([f"shock {shock}"] if shock else []) + ([f"market {market_shock:+.0%}"] if market_shock is not None else []) \
                 + ([f"vol {vol_shift:+.0%}"] if vol_shift else []) + ([f"rates {rate_bp:+.0f}bp"] if rate_bp else [])
             eng = _get_eng()

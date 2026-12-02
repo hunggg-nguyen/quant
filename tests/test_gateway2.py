@@ -180,3 +180,25 @@ def test_healthz_reports_stale_data_with_503():
         time.sleep(1.4)
         r = c.get("/healthz")
         assert r.status_code == 503 and r.json()["state"] == "stale" and r.json()["snapshot_age_s"] > 1.15
+
+
+def test_stress_zero_market_variance_does_not_crash():
+    """market_shock with constant market returns (zero variance) must return 200, not 500."""
+    rng = np.random.default_rng(99)
+    r = pd.DataFrame({
+        "A": np.zeros(300),                        # zero variance market
+        "B": rng.normal(0, 0.01, 300),
+    })
+    store = PositionStore()
+    store.seed("p", {"A": 60.0, "B": 40.0}, 4000.0)
+    cfg = Config()
+    cfg.live.interval = 0.05
+    cfg.slow.enabled = False
+    deps = GatewayDeps("p", store, r, pd.Series({"A": 100.0, "B": 100.0}),
+                       cfg, "sim", {"A", "B"}, market="A")
+    with TestClient(create_app(deps)) as c:
+        wait(lambda: snap(c))
+        resp = c.get("/api/stress", params={"market_shock": -0.1})
+        assert resp.status_code == 200
+        result = resp.json()
+        assert isinstance(result, list) and len(result) > 0

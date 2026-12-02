@@ -84,3 +84,12 @@ def test_config_defaults_and_validation(tmp_path):
     with pytest.raises(Exception):  # noqa: B017
         load_config(f)
     assert load_config("configs/default.yaml").limits.single_name == 0.25
+
+
+def test_aggregate_no_phantom_positions(tmp_path):
+    """Long 1 unit in p1 and short 1 unit in p2 → ALL aggregate qty is empty, not a float residual."""
+    s = PositionStore(tmp_path / "pos.sqlite")
+    s.seed("p1", {"A": 1.0}, 1000.0)
+    s.seed("p2", {"A": -1.0}, 1000.0)
+    agg = s.aggregate("ALL", ["p1", "p2"])
+    assert "A" not in agg.qty, f"phantom position: {agg.qty.get('A')}"

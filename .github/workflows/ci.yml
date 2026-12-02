@@ -4,12 +4,14 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: "pip"
       - run: sudo apt-get install -y cmake ninja-build build-essential
-      - run: pip install -e ".[dev]" pytest-asyncio fastapi "uvicorn[standard]" websockets confluent-kafka prometheus-client
-      - run: pip install nanobind scikit-build-core
+      - run: pip install -e ".[dev]"
+      - run: pip install "nanobind>=3.0" "scikit-build-core>=1.0"
       - name: Build native extension
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \

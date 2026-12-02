@@ -153,6 +153,7 @@ class Engine:
             d.live_syms = {*(d.live_syms or set()), sym}
             for t in self.ingest_tasks:
                 t.cancel()
+            self.tasks = [t for t in self.tasks if not t.done()]   # prune finished/cancelled
             self.ingest_tasks = self._ingest_tasks()
             self.tasks += self.ingest_tasks
         for ev in self._rebuild.values():
@@ -160,7 +161,8 @@ class Engine:
         return True
 
     def _start_portfolio(self, name: str) -> None:
-        assert self._sup is not None
+        if self._sup is None:
+            raise RuntimeError("Engine not started — call start() before add_portfolio()")
         suffix = "" if name == self.deps.name else f":{name}"
         self.tasks.append(self._sup(f"worker{suffix}", lambda: self._worker_task(name)))
         if self.deps.cfg.slow.enabled:
@@ -193,7 +195,8 @@ class Engine:
                     self.versions[name] = st.version
 
     async def _alert_task(self) -> None:
-        assert self.alerts is not None
+        if self.alerts is None:
+            raise RuntimeError("alerts bus not initialised — call start() first")
         snaps, cmd = self.bus.subscribe("risk.fast"), self.bus.subscribe("alerts.cmd")
 
         async def cmds() -> None:
