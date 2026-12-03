@@ -151,9 +151,10 @@ class Engine:
         if (sym.endswith("-USD") and srcs & {"coinbase", "binance"}) or (
                 is_equity_symbol(sym) and srcs & {"alpaca", "finnhub"}):
             d.live_syms = {*(d.live_syms or set()), sym}
-            for t in self.ingest_tasks:
+            old = set(self.ingest_tasks)
+            for t in old:
                 t.cancel()
-            self.tasks = [t for t in self.tasks if not t.done()]   # prune finished/cancelled
+            self.tasks = [t for t in self.tasks if t not in old and not t.done()]
             self.ingest_tasks = self._ingest_tasks()
             self.tasks += self.ingest_tasks
         for ev in self._rebuild.values():

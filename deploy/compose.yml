@@ -37,6 +37,7 @@ services:
     profiles: [trace]
     ports: ["127.0.0.1:16686:16686", "127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]   # UI, OTLP/gRPC, OTLP/HTTP
     mem_limit: 512m
+    restart: unless-stopped
   prometheus:
     image: prom/prometheus:v3.16.0
     container_name: risklab-prometheus
@@ -46,6 +47,12 @@ services:
               "--storage.tsdb.retention.time=2d"]
     volumes: ["./prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./alerts.yml:/etc/prometheus/alerts.yml:ro"]
     mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:19090/-/healthy"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   grafana:
     image: grafana/grafana:12.4.16
     container_name: risklab-grafana
@@ -61,6 +68,12 @@ services:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
     mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:13000/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
   redis:
     image: redis:8.12-alpine
     container_name: risklab-redis
@@ -68,6 +81,7 @@ services:
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports: ["127.0.0.1:16379:6379"]            # leader leases only; no persistence needed
     mem_limit: 128m
+    restart: unless-stopped
     healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 3s, timeout: 3s, retries: 20}
   postgres:
     image: postgres:18-alpine
@@ -80,6 +94,7 @@ services:
     ports: ["127.0.0.1:15432:5432"]
     volumes: ["risklab-pgdata:/var/lib/postgresql"]
     mem_limit: 512m
+    restart: unless-stopped
     healthcheck: {test: ["CMD-SHELL", "pg_isready -U lab -d lab"], interval: 3s, timeout: 3s, retries: 30}
   # ── Distributed 3-node app (profile: dist) ─────────────────────────────────
   # Usage: make dist-up  (builds image, starts Kafka + Redis + Postgres + 2×ingest + engine + gateway)
@@ -87,6 +102,7 @@ services:
   ingest-a:
     image: risklab:latest
     build: {context: .., dockerfile: Dockerfile}
+    container_name: risklab-ingest-a
     profiles: [dist]
     command: ["svc", "ingest", "/app/configs/portfolios/crypto.yaml", "--source", "sim"]
     network_mode: host
@@ -95,6 +111,7 @@ services:
       LAB_LEASE: ${LAB_LEASE:-redis://127.0.0.1:16379/0}
       LAB_KAFKA: ${LAB_KAFKA:-127.0.0.1:19092}
       LAB_NATIVE: "1"
+      LAB_METRICS_PORT: "9101"
     depends_on:
       kafka: {condition: service_healthy}
     restart: on-failure
@@ -102,6 +119,7 @@ services:
 
   ingest-b:
     image: risklab:latest
+    container_name: risklab-ingest-b
     profiles: [dist]
     command: ["svc", "ingest", "/app/configs/portfolios/crypto.yaml", "--source", "sim"]
     network_mode: host
@@ -110,6 +128,7 @@ services:
       LAB_LEASE: ${LAB_LEASE:-redis://127.0.0.1:16379/0}
       LAB_KAFKA: ${LAB_KAFKA:-127.0.0.1:19092}
       LAB_NATIVE: "1"
+      LAB_METRICS_PORT: "9102"
     depends_on:
       kafka: {condition: service_healthy}
       ingest-a: {condition: service_started}
@@ -118,6 +137,7 @@ services:
 
   engine:
     image: risklab:latest
+    container_name: risklab-engine
     profiles: [dist]
     command: ["svc", "engine", "/app/configs/portfolios/crypto.yaml", "--source", "sim"]
     network_mode: host
@@ -126,6 +146,7 @@ services:
       LAB_KAFKA: ${LAB_KAFKA:-127.0.0.1:19092}
       LAB_NATIVE: "1"
       LAB_NATIVE_THREADS: "2"
+      LAB_METRICS_PORT: "9103"
     depends_on:
       kafka: {condition: service_healthy}
     restart: on-failure
@@ -133,6 +154,7 @@ services:
 
   gateway:
     image: risklab:latest
+    container_name: risklab-gateway
     profiles: [dist]
     command: ["svc", "gateway", "/app/configs/portfolios/crypto.yaml", "--source", "sim", "--port", "8765"]
     network_mode: host
@@ -146,6 +168,12 @@ services:
     restart: on-failure
     mem_limit: 512m
     ports: ["127.0.0.1:8765:8765"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
 
 volumes:
   risklab-pgdata:

@@ -6,12 +6,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY pyproject.toml CMakeLists.txt ./
+COPY pyproject.toml CMakeLists.txt requirements.lock ./
 COPY cpp/   cpp/
 COPY src/   src/
 
 RUN pip install --no-cache-dir "nanobind>=3.0" "scikit-build-core>=1.0" && \
-    pip install --no-cache-dir --no-build-isolation --prefix=/install .
+    pip install --no-cache-dir --no-build-isolation --prefix=/install -c requirements.lock .
 
 # ── Stage 2: lean runtime image ───────────────────────────────────────────────
 FROM python:3.14-slim AS runtime

@@ -48,6 +48,7 @@ console = Console()
 PositionsDb = Annotated[str, typer.Option(envvar="LAB_POSITIONS_DB",
                                            help="SQLite path or postgresql:// URL (prefer the env var: keeps the password out of argv)")]
 LeaseOpt = Annotated[str, typer.Option(envvar="LAB_LEASE", help="SQLite path (single host) or redis:// URL (multi-host)")]
+KafkaOpt = Annotated[str, typer.Option(envvar="LAB_KAFKA", help="Kafka bootstrap servers")]
 
 
 def _provider() -> Provider:
@@ -623,7 +624,7 @@ def serve(portfolio: list[Path], source: str = "coinbase", port: int = 8765,
           extra: Annotated[list[str] | None, typer.Option(help="extra tradable symbols")] = None,
           positions_db: PositionsDb = "data/positions.sqlite", lease: LeaseOpt = "data/lease.sqlite",
           db: str | None = None, bus: str = "memory",
-          kafka: str = "127.0.0.1:19092", scenarios: bool = True, record: bool = False) -> None:
+          kafka: KafkaOpt = "127.0.0.1:19092", scenarios: bool = True, record: bool = False) -> None:
     """Gateway + engine + web terminal at http://127.0.0.1:PORT. Pass several portfolio files to serve
     them side by side (plus a read-only `ALL` aggregate). source: coinbase|binance|alpaca|finnhub|sim|none,
     or a comma list such as `coinbase,alpaca` (live crypto + live equities; equity keys via env vars).
@@ -635,15 +636,22 @@ def serve(portfolio: list[Path], source: str = "coinbase", port: int = 8765,
     _telemetry(cfg, "risklab")
     deps = _deps(portfolio, source, extra, positions_db, db, scenarios, record, True, _make_bus(bus, kafka), cfg, lease)
     console.print(f"[green]RiskLab terminal:[/green] http://127.0.0.1:{port}  (Ctrl+C to stop)")
+    if os.environ.get("LAB_API_KEY"):
+        console.print(f"[yellow]API key required for writes:[/yellow] open http://127.0.0.1:{port}/?key=<LAB_API_KEY> once")
     uvicorn.run(create_app(deps), host="127.0.0.1", port=port, log_level="warning")
 
 
 @svc.command("ingest")
-def svc_ingest(portfolio: list[Path], source: str = "coinbase", kafka: str = "127.0.0.1:19092",
+def svc_ingest(portfolio: list[Path], source: str = "coinbase", kafka: KafkaOpt = "127.0.0.1:19092",
                extra: Annotated[list[str] | None, typer.Option()] = None, db: str | None = None,
-               positions_db: PositionsDb = "data/positions.sqlite", lease: LeaseOpt = "data/lease.sqlite") -> None:
+               positions_db: PositionsDb = "data/positions.sqlite", lease: LeaseOpt = "data/lease.sqlite",
+               metrics_port: Annotated[int, typer.Option(envvar="LAB_METRICS_PORT", help="0 = off")] = 0) -> None:
     """Ingest service: exchange feed -> ticks.raw (leader-elected, fenced). Run N copies for HA."""
+    import prometheus_client
+
     from lab.stream.engine import Engine
+    if metrics_port:
+        prometheus_client.start_http_server(metrics_port, addr="127.0.0.1")
     cfg = load_config()
     _telemetry(cfg, "risklab-ingest")
     deps = _deps(portfolio, source, extra, positions_db, db, False, False, False, None, cfg, lease)
@@ -651,16 +659,24 @@ def svc_ingest(portfolio: list[Path], source: str = "coinbase", kafka: str = "12
     async def main() -> None:
         bus = _make_bus("kafka", kafka)
         eng = Engine(bus, deps)
-        await asyncio.gather(*eng._ingest_tasks())
+        try:
+            await asyncio.gather(*eng._ingest_tasks())
+        finally:
+            deps.store.close()
     asyncio.run(main())
 
 
 @svc.command("engine")
-def svc_engine(portfolio: list[Path], source: str = "coinbase", kafka: str = "127.0.0.1:19092",
+def svc_engine(portfolio: list[Path], source: str = "coinbase", kafka: KafkaOpt = "127.0.0.1:19092",
                extra: Annotated[list[str] | None, typer.Option()] = None, db: str | None = None,
-               positions_db: PositionsDb = "data/positions.sqlite", lease: LeaseOpt = "data/lease.sqlite") -> None:
+               positions_db: PositionsDb = "data/positions.sqlite", lease: LeaseOpt = "data/lease.sqlite",
+               metrics_port: Annotated[int, typer.Option(envvar="LAB_METRICS_PORT", help="0 = off")] = 0) -> None:
     """Engine service: normalizer + fast risk worker + alerts + bars + slow path (no ingest)."""
+    import prometheus_client
+
     from lab.stream.engine import Engine
+    if metrics_port:
+        prometheus_client.start_http_server(metrics_port, addr="127.0.0.1")
     cfg = load_config()
     _telemetry(cfg, "risklab-engine")
     deps = _deps(portfolio, source, extra, positions_db, db, False, False, False, None, cfg, lease)
@@ -668,12 +684,15 @@ def svc_engine(portfolio: list[Path], source: str = "coinbase", kafka: str = "12
     async def main() -> None:
         eng = Engine(_make_bus("kafka", kafka), deps)
         eng.start(ingest=False)
-        await asyncio.Event().wait()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            deps.store.close()
     asyncio.run(main())
 
 
 @svc.command("gateway")
-def svc_gateway(portfolio: list[Path], source: str = "coinbase", port: int = 8765, kafka: str = "127.0.0.1:19092",
+def svc_gateway(portfolio: list[Path], source: str = "coinbase", port: int = 8765, kafka: KafkaOpt = "127.0.0.1:19092",
                 extra: Annotated[list[str] | None, typer.Option()] = None, db: str | None = None,
                 positions_db: PositionsDb = "data/positions.sqlite", lease: LeaseOpt = "data/lease.sqlite") -> None:
     """Gateway service only (REST/WS/UI); consumes risk streams from Kafka."""
@@ -683,6 +702,8 @@ def svc_gateway(portfolio: list[Path], source: str = "coinbase", port: int = 876
     cfg = load_config()
     _telemetry(cfg, "risklab-gateway")
     deps = _deps(portfolio, source, extra, positions_db, db, True, False, False, _make_bus("kafka", kafka), cfg, lease)
+    if os.environ.get("LAB_API_KEY"):
+        console.print(f"[yellow]API key required for writes:[/yellow] open http://127.0.0.1:{port}/?key=<LAB_API_KEY> once")
     uvicorn.run(create_app(deps), host="127.0.0.1", port=port, log_level="warning")
 
 

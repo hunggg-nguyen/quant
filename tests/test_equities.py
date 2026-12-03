@@ -211,3 +211,16 @@ def test_engine_routes_symbols_to_the_right_sources(monkeypatch):
     assert asyncio.run(go("coinbase,alpaca")) == {"coinbase": ["BTC-USD"], "alpaca": ["AAPL", "SPY"]}   # FX excluded from both
     assert asyncio.run(go("finnhub")) == {"finnhub": ["AAPL", "SPY"]}
     assert asyncio.run(go("none")) == {}
+
+
+def test_session_out_of_range_assumes_open_but_real_bugs_surface(monkeypatch):
+    import lab.stream.sessions as S
+
+    class Cal:
+        def __init__(self, exc): self.exc = exc
+        def is_open_on_minute(self, *a, **k): raise self.exc
+    monkeypatch.setattr(S, "_xnys", lambda: Cal(ValueError("out of bounds")))
+    assert S.us_equity_open("SPY", 0.0) is True
+    monkeypatch.setattr(S, "_xnys", lambda: Cal(TypeError("bug")))
+    with pytest.raises(TypeError):
+        S.us_equity_open("SPY", 0.0)

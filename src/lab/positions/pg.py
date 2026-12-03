@@ -36,6 +36,8 @@ class PgPositionStore(BaseStore):
     def __init__(self, url: str) -> None:
         self.url = url
         self._local = threading.local()
+        self._all: list[psycopg.Connection[Any]] = []
+        self._lock = threading.Lock()
         with psycopg.connect(url, autocommit=True) as con:
             con.execute(DDL)
 
@@ -44,7 +46,16 @@ class PgPositionStore(BaseStore):
         con = getattr(self._local, "con", None)
         if con is None or con.closed:
             con = self._local.con = psycopg.connect(self.url, autocommit=True)
+            with self._lock:
+                self._all.append(con)
         return con
+
+    def close(self) -> None:
+        with self._lock:
+            conns, self._all = self._all, []
+        for c in conns:
+            if not c.closed:
+                c.close()
 
     @contextmanager
     def _read(self) -> Iterator[_Reader]:

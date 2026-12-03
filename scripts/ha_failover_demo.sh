@@ -4,20 +4,22 @@
 # checks that the standby takes over with a higher fencing epoch and risk snapshots keep flowing.
 # Needs Docker and network access to Coinbase's public WebSocket.
 cd "$(dirname "$0")/.."
+set -u
+LAB="${LAB:-.venv/bin/lab}"
 LOG=$(mktemp -d)
 P=configs/portfolios/crypto.yaml
-make kafka-up >/dev/null 2>&1
-scripts/multihost_up.sh >/dev/null 2>&1
+make kafka-up >/dev/null 2>&1 || { echo "kafka-up failed" >&2; exit 1; }
+scripts/multihost_up.sh >/dev/null 2>&1 || { echo "multihost-up failed" >&2; exit 1; }
 export LAB_POSITIONS_DB="postgresql://lab:$(cat deploy/.pg_password)@127.0.0.1:15432/lab"
 export LAB_LEASE="redis://127.0.0.1:16379/0"
 NAME="ha$(date +%s)"                                    # fresh portfolio so reruns start clean
 sed "s/^name: .*/name: $NAME/" $P > "$LOG/pf.yaml"
 docker exec risklab-redis redis-cli DEL lease:ingest-coinbase:holder lease:ingest-coinbase:epoch >/dev/null
 
-.venv/bin/lab svc ingest "$LOG/pf.yaml" --source coinbase > "$LOG/ingestA.log" 2>&1 & A=$!
-.venv/bin/lab svc ingest "$LOG/pf.yaml" --source coinbase > "$LOG/ingestB.log" 2>&1 & B=$!
-.venv/bin/lab svc engine "$LOG/pf.yaml" --source coinbase > "$LOG/engine.log" 2>&1 & E=$!
-.venv/bin/lab svc gateway "$LOG/pf.yaml" --source coinbase --port 8773 > "$LOG/gateway.log" 2>&1 & G=$!
+"$LAB" svc ingest "$LOG/pf.yaml" --source coinbase > "$LOG/ingestA.log" 2>&1 & A=$!
+"$LAB" svc ingest "$LOG/pf.yaml" --source coinbase > "$LOG/ingestB.log" 2>&1 & B=$!
+"$LAB" svc engine "$LOG/pf.yaml" --source coinbase > "$LOG/engine.log" 2>&1 & E=$!
+"$LAB" svc gateway "$LOG/pf.yaml" --source coinbase --port 8773 > "$LOG/gateway.log" 2>&1 & G=$!
 trap 'kill $A $B $E $G 2>/dev/null; wait 2>/dev/null' EXIT
 snapq() { curl -s -m 3 localhost:8773/api/snapshot | python3 -c "import sys,json,time
 try:

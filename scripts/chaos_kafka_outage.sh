@@ -2,10 +2,12 @@
 # Chaos test: stop the Kafka broker mid-run, then restart it, and watch the system degrade and recover.
 # Needs Docker. Uses a throw-away positions DB and port 8768 (localhost only).
 cd "$(dirname "$0")/.."
+set -u
+LAB="${LAB:-.venv/bin/lab}"
 LOG=$(mktemp)
 DB="$(mktemp -u).sqlite"
-make kafka-up >/dev/null 2>&1
-.venv/bin/lab serve configs/portfolios/crypto.yaml --source sim --bus kafka --no-scenarios --port 8768 --positions-db "$DB" > "$LOG" 2>&1 & SERVE=$!
+make kafka-up >/dev/null 2>&1 || { echo "kafka-up failed" >&2; exit 1; }
+"$LAB" serve configs/portfolios/crypto.yaml --source sim --bus kafka --no-scenarios --port 8768 --positions-db "$DB" > "$LOG" 2>&1 & SERVE=$!
 trap 'kill $SERVE 2>/dev/null; wait 2>/dev/null' EXIT
 snapq() { curl -s -m 3 localhost:8768/api/snapshot | python3 -c "import sys,json,time
 try:

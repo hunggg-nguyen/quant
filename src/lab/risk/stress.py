@@ -36,7 +36,8 @@ def _result(name: str, mv: pd.Series, ret: pd.Series, nav: float, missing: list[
     pnl = (mv * ret.reindex(mv.index)).fillna(0.0)
     gross = float(mv.abs().sum())
     cov = 1.0 - float(mv[missing].abs().sum()) / gross if gross else 0.0
-    return StressResult(name, pnl, float(pnl.sum()), float(pnl.sum()) / nav, cov, missing)
+    total = float(pnl.sum())
+    return StressResult(name, pnl, total, total / nav if nav else 0.0, cov, missing)
 
 
 def scenario_returns(adj_close: dict[str, pd.Series], syms: list[str], start: date, end: date

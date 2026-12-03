@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hmac
 import json
 import math
+import os
 import time
 import uuid
 from collections import defaultdict, deque
@@ -16,7 +18,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import pandas as pd
-from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
@@ -198,8 +200,20 @@ def create_app(deps: GatewayDeps) -> FastAPI:
                 t.cancel()
             if deps.embedded and ctx["engine"]:
                 ctx["engine"].stop()
+            deps.store.close()
 
     app = FastAPI(title="RiskLab gateway", lifespan=lifespan)
+
+    api_key = os.environ.get("LAB_API_KEY", "").strip()
+
+    def _key_ok(given: str | None) -> bool:
+        return not api_key or (given is not None and hmac.compare_digest(given, api_key))
+
+    @app.middleware("http")
+    async def _auth(request: Request, call_next: Callable[[Request], Any]) -> Response:
+        if request.method == "POST" and not _key_ok(request.headers.get("x-api-key")):
+            return _err("UNAUTHORIZED", "missing or invalid X-API-Key", 401)
+        return await call_next(request)  # type: ignore[no-any-return]
 
     @app.exception_handler(LabError)
     async def _lab(_: Request, e: LabError) -> JSONResponse:
@@ -593,9 +607,11 @@ def create_app(deps: GatewayDeps) -> FastAPI:
         return JSONResponse(_clean({"symbols": cols, "matrix": c.round(4).values.tolist()}))
 
     @app.get("/api/backtest")
-    async def backtest_ep(portfolio: str | None = None, confidence: float = 0.99,
-                          window: int = 250, methods: str = "historical,parametric,monte_carlo",
-                          mc_paths: int = 5_000) -> JSONResponse:
+    async def backtest_ep(portfolio: str | None = None,
+                          confidence: float = Query(0.99, ge=0.9, le=0.999),
+                          window: int = Query(250, ge=30, le=2000),
+                          methods: str = "historical,parametric,monte_carlo",
+                          mc_paths: int = Query(5_000, ge=100, le=50_000)) -> JSONResponse:
         """Rolling out-of-sample VaR backtest (hist / parametric / MC)."""
         pf = resolve(portfolio)
         if pf is None:
@@ -763,6 +779,9 @@ def create_app(deps: GatewayDeps) -> FastAPI:
         origin = sock.headers.get("origin")
         if origin and urlparse(origin).netloc != sock.headers.get("host"):
             await sock.close(code=1008)          # block cross-site WebSocket hijacking
+            return
+        if not _key_ok(sock.query_params.get("key") or sock.headers.get("x-api-key")):
+            await sock.close(code=1008)
             return
         await sock.accept()
         q: asyncio.Queue[str] = asyncio.Queue(8)

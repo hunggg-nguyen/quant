@@ -3,12 +3,20 @@ on: [push, pull_request]
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.14"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.14"
+          python-version: ${{ matrix.python-version }}
           cache: "pip"
+      - uses: actions/cache@v4
+        with:
+          path: build
+          key: cmake-${{ runner.os }}-py${{ matrix.python-version }}-${{ hashFiles('CMakeLists.txt', 'cpp/**') }}
       - run: sudo apt-get install -y cmake ninja-build build-essential
       - run: pip install -e ".[dev]"
       - run: pip install "nanobind>=3.0" "scikit-build-core>=1.0"
@@ -21,7 +29,13 @@ jobs:
       - run: playwright install --with-deps chromium
       - run: ruff check src tests
       - run: mypy src/lab
-      - run: pytest
+      - run: pytest --cov=src/lab --cov-report=term --cov-fail-under=70
       - run: LAB_NATIVE=0 pytest
-      - run: lab native-info
-      - run: pip install pip-audit && pip-audit || true
+      - run: lab native-info | grep -q "HAVE_NATIVE=True"
+      - run: pip install pip-audit && pip-audit -r requirements.lock
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t risklab:ci .
+      - run: docker run --rm risklab:ci native-info | tee /dev/stderr | grep -q "HAVE_NATIVE=True"

@@ -3,3 +3,5 @@ rule_files: [/etc/prometheus/alerts.yml]
 scrape_configs:
   - job_name: risklab-gateway
     static_configs: [{targets: ["127.0.0.1:8765"]}]
+  - job_name: risklab-services
+    static_configs: [{targets: ["127.0.0.1:9101", "127.0.0.1:9102", "127.0.0.1:9103"]}]

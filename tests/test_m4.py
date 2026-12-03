@@ -71,3 +71,8 @@ def test_beta_shock_and_limits():
     assert res.total == pytest.approx(100 * 2 * -0.1, rel=0.02)
     br = check(100.0, 0.05, pd.Series({"A": 120.0, "B": 120.0}))
     assert {b.rule.split(":")[0] for b in br} == {"var_pct_nav", "leverage", "single_name"}
+
+
+def test_stress_zero_nav_returns_zero_pct_not_crash():
+    h = hypothetical("z", pd.Series({"A": 100.0, "B": -100.0}), {"A": -0.1}, 0.0)
+    assert h.total == pytest.approx(-10.0) and h.pct_nav == 0.0

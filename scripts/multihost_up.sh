@@ -2,6 +2,7 @@
 # Start Redis (leases) + Postgres (event log) on localhost, with a generated Postgres password that is
 # stored in deploy/.pg_password (mode 600, git-ignored) and never printed except in the export hint.
 cd "$(dirname "$0")/.."
+set -u
 PWFILE=deploy/.pg_password
 if [ ! -f "$PWFILE" ]; then
   (umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(18))" > "$PWFILE")

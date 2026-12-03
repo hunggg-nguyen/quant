@@ -40,3 +40,11 @@ asyncio_default_fixture_loop_scope = "function"
 [tool.mypy]
 strict = true
 ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["lab"]
+branch = false
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true

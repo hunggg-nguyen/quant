@@ -112,6 +112,9 @@ class BaseStore(ABC):
     @abstractmethod
     def _insert(self, tx: Any, e: Event) -> None: ...
 
+    def close(self) -> None:
+        """Release backend resources (no-op for SQLite)."""
+
     # ---- reads ----
     def state(self, portfolio: str) -> PositionState:
         with self._read() as tx:

@@ -29,3 +29,5 @@ src/lab/_core*.so
 /.skbuild-info.json
 # tool caches
 .hypothesis/
+coverage.xml
+htmlcov/

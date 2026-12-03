@@ -202,3 +202,35 @@ def test_stress_zero_market_variance_does_not_crash():
         assert resp.status_code == 200
         result = resp.json()
         assert isinstance(result, list) and len(result) > 0
+
+
+@pytest.mark.parametrize("params", [{"mc_paths": 10**9}, {"mc_paths": 1}, {"window": 5},
+                                    {"window": 10**6}, {"confidence": 0.5}, {"confidence": 1.0}])
+def test_backtest_rejects_out_of_range_params(params):
+    c, _ = client()
+    with c:
+        r = c.get("/api/backtest", params=params)
+        assert r.status_code == 422 and r.json()["error"]["code"] == "INVALID_REQUEST"
+
+
+def test_api_key_guards_posts_and_ws(monkeypatch):
+    monkeypatch.setenv("LAB_API_KEY", "k-123")
+    c, _ = client()
+    with c:
+        assert c.get("/api/state").status_code == 200                       # reads stay open
+        r = c.post("/api/cash", json={"amount": 1.0})
+        assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHORIZED"
+        assert c.post("/api/cash", json={"amount": 1.0}, headers={"X-API-Key": "nope"}).status_code == 401
+        assert c.post("/api/alerts/x/ack").status_code == 401               # parameterised route covered
+        assert c.post("/api/cash", json={"amount": 1.0}, headers={"X-API-Key": "k-123"}).status_code == 200
+        with pytest.raises(Exception), c.websocket_connect("/ws"):  # noqa: B017
+            pass
+        with c.websocket_connect("/ws?key=k-123") as ws:
+            assert ws.receive_json()["t"] in {"fast", "slow", "alert", "status"}
+
+
+def test_no_api_key_keeps_everything_open(monkeypatch):
+    monkeypatch.delenv("LAB_API_KEY", raising=False)
+    c, _ = client()
+    with c:
+        assert c.post("/api/cash", json={"amount": 1.0}).status_code == 200

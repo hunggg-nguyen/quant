@@ -27,5 +27,5 @@ def us_equity_open(sym: str, ts: float) -> bool:
     t = pd.Timestamp(datetime.fromtimestamp(ts, UTC))
     try:
         return bool(_xnys().is_open_on_minute(t, ignore_breaks=True))
-    except Exception:  # noqa: BLE001 - outside the calendar's range: assume open rather than hide staleness
+    except ValueError:  # exchange_calendars *OutOfBounds errors: outside the calendar, assume open
         return True

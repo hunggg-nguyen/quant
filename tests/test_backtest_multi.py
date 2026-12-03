@@ -193,3 +193,19 @@ def test_zone_values() -> None:
                              ["historical"])
     for bt in results.values():
         assert bt.zone in ("green", "yellow", "red")
+
+
+def test_fhs_evt_failures_are_skipped_and_logged(monkeypatch, caplog):
+    import logging
+
+    from lab.risk import extra
+
+    def boom(*a, **k):
+        raise RuntimeError("forced")
+    monkeypatch.setattr(extra, "fhs_var", boom)
+    monkeypatch.setattr(extra, "evt_var_es", boom)
+    port_rets, asset_rets, mv = _synth(n=500)
+    with caplog.at_level(logging.DEBUG, logger="lab.risk.backtest"):
+        res = backtest_multi(port_rets, asset_rets, mv, 0.99, 250, ["historical", "fhs", "evt"])
+    assert set(res) == {"historical"}
+    assert "fhs skipped" in caplog.text and "evt skipped" in caplog.text

@@ -102,3 +102,65 @@ def test_pipeline_coalesces_latest_wins_and_survives_faults():
         last = snaps.get_nowait()
     assert last is not None and np.isfinite(last.nav) and last.nav > 0
     assert last.nav == pytest.approx(float(w.qty @ w.px + w.cash), rel=1e-9)  # latest-wins state
+
+
+from lab.config import Config
+from lab.positions.store import PositionStore
+from lab.stream.engine import Engine, EngineDeps, UniverseUnavailable
+
+
+def _engine(n=200, source="none", fn=None):
+    rng = np.random.default_rng(0)
+    rets = pd.DataFrame(rng.normal(0, 0.01, (n, 2)), columns=["A", "B"])
+    store = PositionStore()
+    store.seed("p", {"A": 1.0}, 1000.0)
+    deps = EngineDeps("p", store, rets, pd.Series({"A": 100.0, "B": 50.0}), Config(), source,
+                      add_symbol_fn=fn)
+    return Engine(InMemoryBus(), deps)
+
+
+def _prices(n, seed=1):
+    return pd.Series(100 * np.exp(np.cumsum(np.random.default_rng(seed).normal(0, 0.01, n))))
+
+
+def test_add_symbol_existing_and_unconfigured():
+    async def go():
+        e = _engine()
+        assert await e.add_symbol("A") is False
+        with pytest.raises(UniverseUnavailable):
+            await e.add_symbol("NEW")
+    asyncio.run(go())
+
+
+def test_add_symbol_rejects_short_overlap():
+    async def go():
+        e = _engine(fn=lambda s: (_prices(30), 101.0))
+        with pytest.raises(ValueError, match="overlapping return observations"):
+            await e.add_symbol("NEW")
+        assert "NEW" not in e.deps.rets.columns
+    asyncio.run(go())
+
+
+def test_add_symbol_extends_model_and_triggers_rebuild_without_feed_restart():
+    async def go():
+        e = _engine(fn=lambda s: (_prices(200), 123.0))
+        ev = e._rebuild["p"] = asyncio.Event()
+        assert await e.add_symbol("NEW") is True
+        assert "NEW" in e.deps.rets.columns and e.deps.last["NEW"] == 123.0
+        assert ev.is_set() and e.ingest_tasks == []
+    asyncio.run(go())
+
+
+def test_add_symbol_crypto_restarts_feed_and_drops_cancelled_tasks():
+    async def go():
+        e = _engine(source="coinbase", fn=lambda s: (_prices(200), 5.0))
+        old = asyncio.create_task(asyncio.sleep(3600))
+        e.ingest_tasks, e.tasks = [old], [old]
+        new = asyncio.create_task(asyncio.sleep(3600))
+        e._ingest_tasks = lambda: [new]
+        assert await e.add_symbol("ZZ-USD") is True
+        await asyncio.sleep(0)
+        assert old.cancelled() and old not in e.tasks and new in e.tasks
+        assert "ZZ-USD" in e.deps.live_syms
+        new.cancel()
+    asyncio.run(go())
